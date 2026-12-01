@@ -1,7 +1,7 @@
 // Package userrepository is the only place that runs SQL against the users
 // table. It knows nothing about GraphQL, HTTP or business rules; it only
 // translates between Go structs and database rows.
-package userrepository
+package user_repository
 
 import (
 	"context"

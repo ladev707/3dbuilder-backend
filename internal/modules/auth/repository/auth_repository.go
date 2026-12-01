@@ -1,4 +1,4 @@
-package authrepository
+package auth_repository
 
 import (
 	"context"

@@ -1,4 +1,4 @@
-package auth
+package auth_actions
 
 // Credential rules shared by every account type (users and customers).
 // Keeping them here means both gates always apply the same rules, and the

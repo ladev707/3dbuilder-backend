@@ -1,4 +1,4 @@
-package authservice
+package auth_service
 
 import (
 	"context"
@@ -41,11 +41,11 @@ type Repository interface {
 }
 
 type Claims struct {
-	Gate        authmodel.Gate `json:"gate"`
-	TokenType   string         `json:"token_type"`
-	Roles       []string       `json:"roles,omitempty"`
-	Permissions []string       `json:"permissions,omitempty"`
-	jwt.RegisteredClaims
+	Gate                 authmodel.Gate `json:"gate"`
+	TokenType            string         `json:"token_type"`
+	Roles                []string       `json:"roles,omitempty"`
+	Permissions          []string       `json:"permissions,omitempty"`
+	jwt.RegisteredClaims `json:"registered_claims"`
 }
 
 type Service struct {
@@ -260,18 +260,18 @@ func (s *Service) issueTokenPair(principal authmodel.Principal) (authmodel.Token
 	}
 
 	return authmodel.TokenPair{
-			AccessToken:  accessToken,
-			RefreshToken: refreshToken,
-			TokenType:    "Bearer",
-			ExpiresIn:    int64(s.config.AccessTokenTTL.Seconds()),
-			ExpiresAt:    accessExpiry,
-		}, authmodel.Session{
-			ID:               sessionID,
-			PrincipalID:      principal.ID,
-			Gate:             principal.Gate,
-			RefreshTokenHash: hashToken(refreshToken),
-			ExpiresAt:        refreshExpiry,
-		}, nil
+		AccessToken:  accessToken,
+		RefreshToken: refreshToken,
+		TokenType:    "Bearer",
+		ExpiresIn:    int64(s.config.AccessTokenTTL.Seconds()),
+		ExpiresAt:    accessExpiry,
+	}, authmodel.Session{
+		ID:               sessionID,
+		PrincipalID:      principal.ID,
+		Gate:             principal.Gate,
+		RefreshTokenHash: hashToken(refreshToken),
+		ExpiresAt:        refreshExpiry,
+	}, nil
 }
 
 func (s *Service) sign(claims Claims) (string, error) {

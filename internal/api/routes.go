@@ -38,7 +38,6 @@ func WriteRoutes(w io.Writer, engine *gin.Engine) error {
 }
 
 // Learning note: Gin reports names like
-// "github.com/ladev707/3dbuilder-backend/internal/src/auth/handlers.(*Handler).Me-fm".
 // Go adds "-fm" when a method is passed as a value (h.Me instead of h.Me()).
 // This keeps only the part after the last "/", giving "handlers.(*Handler).Me".
 func handlerName(name string) string {

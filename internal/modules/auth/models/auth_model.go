@@ -1,4 +1,4 @@
-package authmodel
+package auth_models
 
 import (
 	"time"

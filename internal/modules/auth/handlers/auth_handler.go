@@ -1,4 +1,4 @@
-package authhandler
+package auth_handlers
 
 import (
 	"errors"

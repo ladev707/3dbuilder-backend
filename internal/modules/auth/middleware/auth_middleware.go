@@ -1,4 +1,4 @@
-package authmiddleware
+package auth_middleware
 
 import (
 	"context"

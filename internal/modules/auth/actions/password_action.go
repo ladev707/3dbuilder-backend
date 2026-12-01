@@ -1,4 +1,4 @@
-package auth
+package auth_actions
 
 import (
 	"golang.org/x/crypto/bcrypt"
