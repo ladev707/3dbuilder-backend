@@ -7,23 +7,17 @@ package resolver
 
 import (
 	"context"
-	"fmt"
 
 	"github.com/google/uuid"
 	"github.com/ladev707/3dbuilder-backend/internal/apperr"
-	"github.com/ladev707/3dbuilder-backend/internal/graph/model"
+	authmiddleware "github.com/ladev707/3dbuilder-backend/internal/modules/auth/middleware"
 	usermodel "github.com/ladev707/3dbuilder-backend/internal/modules/user/models"
 )
-
-// Login is the resolver for the login field.
-func (r *mutationResolver) Login(ctx context.Context, input model.LoginInput) (*model.UserAuthPayload, error) {
-	panic(fmt.Errorf("not implemented: Login - login"))
-}
 
 // CreateUser is the resolver for the createUser field.
 func (r *mutationResolver) CreateUser(ctx context.Context, input usermodel.CreateUserInput) (*usermodel.User, error) {
 	// @hasPermission(permission: "users.create") already ran before this.
-	// Validation and hashing happen in the service.
+	// Validation, hashing, and the default "member" role happen in the service.
 	user, err := r.UserService.Create(ctx, input)
 	if err != nil {
 		return nil, err
@@ -91,5 +85,19 @@ func (r *queryResolver) User(ctx context.Context, id uuid.UUID) (*usermodel.User
 
 // Me is the resolver for the me field.
 func (r *queryResolver) Me(ctx context.Context) (*usermodel.User, error) {
-	panic(fmt.Errorf("not implemented: Me - me"))
+	// The route already requires a user-gate access token. The subject claim
+	// is that account's id. Login itself stays on POST /api/v1/auth/user/login.
+	claims, ok := authmiddleware.ClaimsFromRequestContext(ctx)
+	if !ok || claims.Subject == "" {
+		return nil, apperr.New(apperr.Unauthenticated, "authentication required")
+	}
+	id, err := uuid.Parse(claims.Subject)
+	if err != nil {
+		return nil, apperr.New(apperr.Unauthenticated, "authentication required")
+	}
+	user, err := r.UserService.Get(ctx, id)
+	if err != nil {
+		return nil, err
+	}
+	return &user, nil
 }

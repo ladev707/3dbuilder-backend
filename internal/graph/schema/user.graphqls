@@ -13,10 +13,6 @@ type User {
   deletedAt: Time
 }
 
-type UserAuthPayload {
-  user: User!
-  token: String!
-}
 "One page of users."
 type UserPage {
   items: [User!]!
@@ -29,11 +25,6 @@ input UserFilter {
   "Case-insensitive match on username or email."
   search: String
   isActive: Boolean
-}
-
-input LoginInput {
-  username: String!
-  password: String!
 }
 
 input CreateUserInput {
@@ -62,13 +53,17 @@ extend type Query {
   users(filter: UserFilter, limit: Int = 20, offset: Int = 0): UserPage! @hasPermission(permission: "users.read")
   "Returns null when the user does not exist."
   user(id: ID!): User @hasPermission(permission: "users.read")
+  "The signed-in back-office user."
   me: User! @hasPermission(permission: "users.read")
 }
 
 extend type Mutation {
-  "Logs in a user and returns a JWT token."
-  login(input: LoginInput!): UserAuthPayload!
-  "Creates a user. Fails with CONFLICT if the username or email is taken."
+  """
+  Creates a user and assigns the seeded "member" role. That role has no
+  permissions until an admin assigns another one. Login stays on
+  POST /api/v1/auth/user/login. Fails with CONFLICT if the username or email
+  is taken.
+  """
   createUser(input: CreateUserInput!): User! @hasPermission(permission: "users.create")
   "Updates a user. You cannot deactivate your own account."
   updateUser(id: ID!, input: UpdateUserInput!): User! @hasPermission(permission: "users.update")

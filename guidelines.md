@@ -18,9 +18,9 @@ Status labels used below:
 | Auth: login, refresh, logout, me | Complete | REST, both gates. Refresh tokens are rotated and stored hashed |
 | RBAC (roles, permissions, assignments) | Complete | REST under `/api/v1/rbac/:gate`, user gate, `roles.manage` |
 | Bootstrap first account | Complete | `cmd/bootstrap` |
-| User CRUD | Partial | Real implementation is GraphQL. REST `/api/v1/users` returns fake data. New users get no role |
+| User CRUD | Complete | GraphQL only. `createUser` assigns the `member` role, which has no permissions |
 | Customer CRUD | Complete | GraphQL only, for back-office users. Create assigns the `customer` role |
-| GraphQL platform | Partial | Playground, `@hasPermission`, error codes, complexity limit. `login` and `me` panic |
+| GraphQL platform | Complete | Playground, `@hasPermission`, error codes, complexity limit. `me` is implemented. Login is REST only |
 | Customer self-service | Partial | Login and `GET /auth/customer/me` work. `profile.update` is seeded and unused |
 | Background worker | Not started | `cmd/worker` prints `Worker starts` and exits |
 | 3D builder features | Not started | No module beyond user, customer, and auth |
@@ -78,7 +78,7 @@ User gate:
 | Permission | Granted to `admin` by default | Used by |
 | --- | --- | --- |
 | `users.read` | yes | GraphQL `users`, `user`, `me` |
-| `users.create` | yes | GraphQL `createUser`; REST `POST /users` (stub) |
+| `users.create` | yes | GraphQL `createUser` |
 | `users.update` | yes | GraphQL `updateUser` |
 | `users.delete` | yes | GraphQL `deleteUser` |
 | `customers.read` | yes | GraphQL `customers`, `customer` |
@@ -133,8 +133,8 @@ Assigning a role or permission from the wrong gate returns 400. There is no endp
 
 Implemented operations, each guarded by `@hasPermission`:
 
-- `users(filter, limit, offset)`, `user(id)` — list is newest first, default limit 20, max 100. Search matches username or email, case-insensitive. Missing `user` returns null.
-- `createUser`, `updateUser`, `deleteUser` — partial updates; password change or deactivation revokes that user's sessions. You cannot deactivate or delete your own account. Delete is a soft delete.
+- `users(filter, limit, offset)`, `user(id)`, `me` — list is newest first, default limit 20, max 100. Search matches username or email, case-insensitive. Missing `user` returns null. `me` loads the signed-in user and requires `users.read`.
+- `createUser`, `updateUser`, `deleteUser` — `createUser` assigns the `member` role. Partial updates; password change or deactivation revokes that user's sessions. You cannot deactivate or delete your own account. Delete is a soft delete.
 - `customers`, `customer`, `createCustomer`, `updateCustomer`, `deleteCustomer` — same rules. `createCustomer` assigns the `customer` role in the same transaction, so the new account can log in.
 
 Client-facing GraphQL errors use `extensions.code`: `BAD_USER_INPUT`, `NOT_FOUND`, `CONFLICT`, `UNAUTHENTICATED`, `FORBIDDEN`. Anything else is logged and returned as `internal server error`. Query complexity is capped at 200.
@@ -145,26 +145,9 @@ Repository, service, and GraphQL CRUD are in place. Soft delete revokes customer
 
 ## What is not complete
 
-### GraphQL stubs that panic
+### New users have the `member` role only
 
-In `internal/graph/resolver/user.resolvers.go`:
-
-- `login` — panics `not implemented`. The schema takes `username` and `password` and returns `{ user, token }`. The real login is REST and uses **email**, and it is the one that issues tokens. The GraphQL route also sits behind `Authenticate` and `RequireGate(user)`, so an anonymous client cannot call this mutation even after it is implemented.
-- `me` — panics `not implemented`. `GET /api/v1/auth/user/me` is the working equivalent. The GraphQL field also requires `users.read`, so a user without that permission could not call it.
-
-### REST user routes are placeholders
-
-`internal/api/v1/users.go` does not call the user service:
-
-- `GET /api/v1/users` returns `{ "users": [] }`
-- `POST /api/v1/users` returns `{ "status": "created" }` and writes nothing
-- `getUser` exists and is not registered
-
-Use GraphQL for real user CRUD.
-
-### Users created in GraphQL have no role
-
-`createUser` inserts the row and stops. Unlike customers, it does not assign `admin` or `member`. The account can log in and will have an empty `roles` and `permissions` list until someone assigns a role through `/rbac/user/...`. Bootstrap is the path that both creates the account and assigns a role.
+`createUser` assigns `member` in the same transaction as the insert. That role is seeded with no permissions, so the account can log in and then cannot call GraphQL until an admin assigns a role through `/rbac/user/...`. Bootstrap is the path that creates an account and assigns `admin`.
 
 ### Customer self-service
 
@@ -189,7 +172,7 @@ Use GraphQL for real user CRUD.
 
 ## Inconsistencies
 
-- **Two login shapes.** REST login is email + password and returns an access token and a refresh token. GraphQL `login` is declared as username + password and a single `token`, and it is unimplemented. Keep REST as the login API unless the GraphQL mutation is redesigned to match (and moved off the authenticated route group).
+- **Login is REST only.** `POST /api/v1/auth/{user|customer}/login` takes email and password and returns an access token and a refresh token. GraphQL does not issue tokens. `me` reads the signed-in user and still requires `users.read`.
 - **`User.deletedAt` is always null.** The GraphQL `User` type and the Go struct include `deletedAt`, but queries select only non-deleted rows and do not scan `deleted_at`. Deleted users are omitted entirely.
 - **Permission changes lag.** They are copied into the access token at login. Documented in migration `00005`. Callers must log in again or refresh.
 - **Logout does not kill the access token.** Only the refresh session is revoked. The access token works until `AUTH_ACCESS_TOKEN_MINUTES`.
@@ -199,9 +182,6 @@ Use GraphQL for real user CRUD.
 
 ## Suggested order of work
 
-1. Remove or hide the panicking GraphQL `login` and `me` fields, or implement `me` against the user service and drop `login` from the authenticated schema.
-2. Assign a default role in `createUser` (or require a role in the input) so new back-office accounts are usable.
-3. Delete the stub REST user handlers, or point them at `userservice`.
-4. Add customer self-update for `profile.update` if storefront accounts should edit themselves.
-5. Add service-level tests for auth, user, and customer rules before new product modules.
-6. Start the 3D builder domain only after the account flows above behave the same way on every route.
+1. Add customer self-update for `profile.update` if storefront accounts should edit themselves.
+2. Add service-level tests for auth, user, and customer rules before new product modules.
+3. Start the 3D builder domain only after the account flows above behave the same way on every route.

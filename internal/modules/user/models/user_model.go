@@ -26,18 +26,6 @@ type User struct {
 	DeletedAt    *time.Time `json:"deleted_at,omitempty"`
 }
 
-type UserAuthPayload struct {
-	User  User       `json:"user"`
-	Roles []UserRole `json:"roles"`
-	Token string     `json:"token"`
-}
-
-// UserRole links a user to a role name.
-type UserRole struct {
-	ID   uuid.UUID `json:"id"`
-	Role string    `json:"role"`
-}
-
 // CreateUserInput is the data a client sends to create a user
 // (GraphQL input CreateUserInput).
 type CreateUserInput struct {

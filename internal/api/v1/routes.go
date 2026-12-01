@@ -43,14 +43,6 @@ func RegisterRoutes(rg *gin.RouterGroup, dependencies Dependencies) {
 		rg.GET("/graphql/playground", gin.WrapH(playground.Handler("3D Builder GraphQL", rg.BasePath()+"/graphql")))
 	}
 
-	users := rg.Group("/users")
-	users.Use(
-		authmiddleware.Authenticate(dependencies.AuthService),
-		authmiddleware.RequireGate(authmodel.GateUser),
-	)
-	users.GET("", authmiddleware.RequirePermission("users.read"), getUsers)
-	users.POST("", authmiddleware.RequirePermission("users.create"), createUser)
-
 	rbac := rg.Group("/rbac/:gate")
 	rbac.Use(
 		authmiddleware.Authenticate(dependencies.AuthService),

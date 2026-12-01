@@ -23,6 +23,10 @@ import (
 const (
 	DefaultPageSize = 20
 	MaxPageSize     = 100
+	// DefaultRole is assigned to every new back-office user. It is seeded in
+	// migrations/00003_create_rbac_tables.sql and has no permissions. An admin
+	// grants access afterward through the RBAC API. New users are not admins.
+	DefaultRole = "member"
 )
 
 // Repository is the storage the service needs.
@@ -35,7 +39,7 @@ const (
 type Repository interface {
 	List(context.Context, usermodel.ListUsersParams) ([]usermodel.User, int, error)
 	FindByID(context.Context, uuid.UUID) (usermodel.User, error)
-	Create(context.Context, usermodel.User) (usermodel.User, error)
+	Create(context.Context, usermodel.User, string) (usermodel.User, error)
 	Update(context.Context, uuid.UUID, usermodel.UserChanges) (usermodel.User, error)
 	Delete(context.Context, uuid.UUID) error
 }
@@ -75,8 +79,8 @@ func (s *Service) Get(ctx context.Context, id uuid.UUID) (usermodel.User, error)
 	return user, mapError(err)
 }
 
-// Create validates the input, hashes the password and stores a new user.
-// The account is active unless input.IsActive is explicitly false.
+// Create validates the input, hashes the password and stores a new user
+// with DefaultRole. The account is active unless input.IsActive is explicitly false.
 func (s *Service) Create(ctx context.Context, input usermodel.CreateUserInput) (usermodel.User, error) {
 	// Normalize first, then validate the normalized values, so the checks
 	// apply to exactly what will be stored.
@@ -102,7 +106,7 @@ func (s *Service) Create(ctx context.Context, input usermodel.CreateUserInput) (
 		return usermodel.User{}, err
 	}
 	user.PasswordHash = passwordHash
-	user, err = s.repository.Create(ctx, user)
+	user, err = s.repository.Create(ctx, user, DefaultRole)
 	return user, mapError(err)
 }
 
@@ -151,8 +155,9 @@ func (s *Service) Delete(ctx context.Context, id uuid.UUID) error {
 }
 
 // mapError converts repository errors into client-safe apperr errors.
-// Other errors (e.g. a lost database connection) pass through unchanged; the
-// GraphQL error presenter logs them and shows "internal server error".
+// Other errors, including ErrRoleNotFound (a setup problem, not the client's
+// fault) and a lost database connection, pass through unchanged; the GraphQL
+// error presenter logs them and shows "internal server error".
 // A nil error matches no case and is returned as nil.
 func mapError(err error) error {
 	switch {
