@@ -1,6 +1,6 @@
 # 3D Builder backend — current state
 
-Snapshot of this repository. The running product is an identity API: two login gates, JWT sessions, role-based permissions, and account CRUD. There is no 3D builder domain yet (no projects, models, scenes, files, or orders).
+Snapshot of this repository. The running product is an identity API: two login gates, JWT sessions, role-based permissions, and account CRUD. The first 3D builder schema (editor, canvas, tools) exists as migrations `00006`–`00008` only — the migrations apply and roll back cleanly, but no application code uses them yet (see [Editor, Canvas, and tools](#editor-canvas-and-tools)). There are still no projects, models, scenes, files, or orders.
 
 Status labels used below:
 
@@ -13,7 +13,7 @@ Status labels used below:
 | Area | Status | Notes |
 | --- | --- | --- |
 | HTTP server, config, graceful shutdown | Complete | `cmd/api`, `internal/api`, `internal/config` |
-| Postgres + Goose migrations | Complete | Five migrations, embedded in the binary |
+| Postgres + Goose migrations | Complete | Eight migration files, embedded in the binary. `00006`–`00008` verified up, down, and up again against a test database |
 | Local database (Docker) | Partial | Postgres only. API is not containerized. Healthcheck is commented out |
 | Auth: login, refresh, logout, me | Complete | REST, both gates. Refresh tokens are rotated and stored hashed |
 | RBAC (roles, permissions, assignments) | Complete | REST under `/api/v1/rbac/:gate`, user gate, `roles.manage` |
@@ -23,7 +23,7 @@ Status labels used below:
 | GraphQL platform | Complete | Playground, `@hasPermission`, error codes, complexity limit. `me` is implemented. Login is REST only |
 | Customer self-service | Partial | Login and `GET /auth/customer/me` work. `profile.update` is seeded and unused |
 | Background worker | Not started | `cmd/worker` prints `Worker starts` and exits |
-| 3D builder features | Not started | No module beyond user, customer, and auth |
+| 3D builder features | Partial | Editor/canvas/tools schema in migrations `00006`–`00008` only. No module, route, GraphQL type, or permission yet |
 | Tests | Partial | Route listing and a password-hash smoke test. No service, repository, or HTTP tests |
 | CI, README, API container | Not started | |
 
@@ -103,7 +103,7 @@ The `member` user role is inserted with **no** permissions. Only `admin` (user g
 - API process loads `.env`, connects a pgx pool, serves Gin, and shuts down on interrupt (10s timeout).
 - `GET /health` returns `200` without auth.
 - Config fails fast when `DB_URL` is missing or `AUTH_JWT_SECRET` is shorter than 32 characters.
-- Migrations `00001`–`00005`: `users`, `customers`, RBAC tables, `auth_sessions`, CRUD permissions. Soft-delete unique indexes allow a username or email to be reused after delete.
+- Migrations `00001`–`00005`: `users`, `customers`, RBAC tables, `auth_sessions`, CRUD permissions. Soft-delete unique indexes allow a username or email to be reused after delete. Migrations `00006`–`00008` (editor, canvas, tools) apply and roll back cleanly — see [Editor, Canvas, and tools](#editor-canvas-and-tools).
 - `cmd/console routes:show` prints method, path, and handler.
 
 ### Authentication and sessions
@@ -159,7 +159,7 @@ Repository, service, and GraphQL CRUD are in place. Soft delete revokes customer
 
 - `cmd/worker` is a stub.
 - `scripts/` is empty.
-- No modules for projects, 3D assets, uploads, builds, quotes, or orders.
+- No modules for projects, 3D assets, uploads, builds, quotes, or orders. The editor/canvas/tools tables from `00006`–`00008` likewise have no module yet.
 - `UserConfig` and `CustomerConfig` in `internal/config` are unused types.
 
 ### Tests and delivery
@@ -180,8 +180,27 @@ Repository, service, and GraphQL CRUD are in place. Soft delete revokes customer
 - **`.env.example` sets `AUTH_JWT_SECRET` twice.** The second line overrides the first when the file is parsed by tools that use the last value. `APP_KEY` is unused.
 - **`member` has no permissions**, so assigning it does not grant access to GraphQL or RBAC.
 
+## Editor, Canvas, and tools
+
+**Partial — schema only.** Migrations `00006`–`00008` add the first 3D builder tables and apply, roll back, and re-apply cleanly (verified with Goose against a test database). There is still no Go code behind them: no `internal/modules/editor` (or canvas/tools) package, model, repository, service, or handler, no REST route, no GraphQL type or operation, and no seeded permission. Nothing can create or read an editor through the API.
+
+| Migration | Table | Schema |
+| --- | --- | --- |
+| `00006_create_editor_table.sql` | `editor` | `id` UUID PK, default `gen_random_uuid()`. `user_id` UUID NOT NULL, FK to `users(id)` `ON DELETE CASCADE`, indexed by `editor_user_idx` — an editor is owned by a back-office user; customers cannot own one. `editor_type` VARCHAR(255), nullable. `settings` JSONB, nullable. `created_at`/`updated_at` TIMESTAMPTZ NOT NULL, default `NOW()`; `deleted_at` TIMESTAMPTZ, nullable (soft delete) |
+| `00007_create_editor_canvas_table.sql` | `editor_canvas` | `id` UUID PK, default `gen_random_uuid()`. `editor_id` UUID NOT NULL, FK to `editor(id)` `ON DELETE CASCADE`, indexed by `editor_canvas_editor_idx`. `canvas_type` VARCHAR(255), nullable. `settings` JSONB, nullable. `is_private` BOOLEAN NOT NULL, default `TRUE`. `signed_url` TEXT, nullable (widened from VARCHAR(255); real signed URLs exceed 255 characters). Same timestamps and soft delete as `editor` |
+| `00008_create_editor_tools_table.sql` | `editor_tools` | `id` UUID PK, default `gen_random_uuid()`. `editor_id` UUID NOT NULL, FK to `editor(id)` `ON DELETE CASCADE`, indexed by `editor_tools_editor_idx`. `name` and `tool_type` VARCHAR(255), both nullable. `tools_position` INT NOT NULL, with partial unique index `editor_tools_position_unique` on `(editor_id, tools_position) WHERE deleted_at IS NULL`. `properties` JSONB, nullable. Same timestamps and soft delete as `editor` |
+
+Relationships:
+
+- One user can have many editors, and one editor can have many canvases and many tools. Deleting a user cascades to its editors, and deleting an editor cascades to its canvases and tools (matching the `ON DELETE CASCADE` convention in `00003`).
+- Tool ordering is enforced per editor for live rows: `tools_position` cannot be NULL or duplicated within an editor, but a soft-deleted tool frees its position for reuse.
+- All three tables now have `created_at`/`updated_at`/`deleted_at`.
+
+Still outstanding (application code, not schema): `signed_url` is just a stored column — no code generates, signs, expires, or refreshes it, and nothing reads `is_private`. Both wait on the editor module.
+
 ## Suggested order of work
 
 1. Add customer self-update for `profile.update` if storefront accounts should edit themselves.
 2. Add service-level tests for auth, user, and customer rules before new product modules.
-3. Start the 3D builder domain only after the account flows above behave the same way on every route.
+3. Build the editor module (model, repository, service, route or GraphQL, and a seeded permission) on top of migrations `00006`–`00008`, including generating/expiring `signed_url` and enforcing `is_private`.
+4. Start the rest of the 3D builder domain only after the account flows above behave the same way on every route.
