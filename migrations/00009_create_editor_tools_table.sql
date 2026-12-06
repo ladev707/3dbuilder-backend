@@ -1,10 +1,12 @@
 -- +goose Up
 CREATE TABLE editor_tools (
     id UUID PRIMARY KEY DEFAULT gen_random_uuid(),
-    editor_id UUID NOT NULL REFERENCES editor(id) ON DELETE RESTRICT,
+    editor_id UUID REFERENCES editor(id) ON DELETE RESTRICT,
+    catalog_id INT REFERENCES catalog(id) ON DELETE RESTRICT,
     name VARCHAR(255),
     tool_type VARCHAR(255),
-    tools_position INT NOT NULL,
+    tools_position INT DEFAULT 0,
+    file_path TEXT CHECK(LENGTH(file_path) <= 500),
     properties JSONB,
     is_active BOOLEAN NOT NULL DEFAULT TRUE,
     icon VARCHAR(255),
@@ -15,7 +17,7 @@ CREATE TABLE editor_tools (
 );
 
 CREATE INDEX editor_tools_editor_idx ON editor_tools (editor_id);
-CREATE UNIQUE INDEX editor_tools_position_unique ON editor_tools (editor_id, tools_position) WHERE deleted_at IS NULL;
+CREATE INDEX editor_tools_catalog_idx ON editor_tools (catalog_id);
 
 -- +goose Down
 DROP TABLE IF EXISTS editor_tools;

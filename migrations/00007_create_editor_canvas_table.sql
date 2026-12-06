@@ -5,6 +5,7 @@ CREATE TABLE editor_canvas (
     canvas_type VARCHAR(255),
     is_private BOOLEAN NOT NULL DEFAULT TRUE,
     signed_url TEXT CHECK(LENGTH(signed_url) <= 500),
+    properties JSONB,
     settings JSONB,
     is_active BOOLEAN NOT NULL DEFAULT TRUE,
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
