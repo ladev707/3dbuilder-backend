@@ -15,7 +15,8 @@ import (
 type Dependencies struct {
 	AuthHandler *authhandler.Handler
 	AuthService *authservice.Service
-	// GraphQLHandler serves the user and customer CRUD API (see internal/graph).
+	// GraphQLHandler serves the back-office CRUD API and the storefront
+	// self-service API (see internal/graph).
 	GraphQLHandler   http.Handler
 	EnablePlayground bool
 }
@@ -24,15 +25,12 @@ func RegisterRoutes(rg *gin.RouterGroup, dependencies Dependencies) {
 	registerAuthGate(rg, authmodel.GateUser, dependencies)
 	registerAuthGate(rg, authmodel.GateCustomer, dependencies)
 
-	// GraphQL has a single endpoint for every operation. Authentication and
-	// the "user" gate are checked here once; per-operation permissions are
-	// checked by the @hasPermission directive in the schema. Customers' tokens
-	// are rejected with 403 by RequireGate.
+	// GraphQL has a single endpoint for every operation and both gates.
+	// Authentication is checked here once; the gate and permission of each
+	// field are checked by the @hasPermission directive in the schema, which
+	// defaults to the "user" gate.
 	graphql := rg.Group("/graphql")
-	graphql.Use(
-		authmiddleware.Authenticate(dependencies.AuthService),
-		authmiddleware.RequireGate(authmodel.GateUser),
-	)
+	graphql.Use(authmiddleware.Authenticate(dependencies.AuthService))
 	// gin.WrapH adapts a standard http.Handler (what gqlgen builds) into a
 	// Gin handler.
 	graphql.GET("", gin.WrapH(dependencies.GraphQLHandler))

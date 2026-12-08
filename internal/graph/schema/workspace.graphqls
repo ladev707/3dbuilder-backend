@@ -1,0 +1,89 @@
+# Workspace management for back-office users (customer-owned spaces).
+#
+# Types here are bound to Go structs of the same name in
+# internal/modules/workspace/models (see "autobind" in gqlgen.yml).
+
+"A space owned by a storefront customer."
+type Workspace {
+  "UUID of the workspace."
+  id: ID!
+  "Owning storefront customer."
+  customerId: ID!
+  name: String!
+  "Arbitrary JSON bag for workspace metadata."
+  properties: JSON
+  "Arbitrary JSON bag for workspace settings."
+  settings: JSON
+  "Arbitrary JSON bag for UI customization."
+  customization: JSON
+  "Sort order among the owner's workspaces."
+  position: Int!
+  "Inactive workspaces stay stored but are hidden from default lists."
+  isActive: Boolean!
+  createdAt: Time!
+  updatedAt: Time!
+}
+
+"One page of workspaces."
+type WorkspacePage {
+  items: [Workspace!]!
+  "Number of workspaces matching the filter, across all pages."
+  totalCount: Int!
+}
+
+"Narrows the workspaces list. Omitted fields do not filter."
+input WorkspaceFilter {
+  customerId: ID
+  "Case-insensitive match on name."
+  search: String
+  isActive: Boolean
+}
+
+input CreateWorkspaceInput {
+  "Owning storefront customer. Must already exist."
+  customerId: ID!
+  "Defaults to \"Personal Workspace\". At most 255 characters."
+  name: String
+  properties: JSON
+  settings: JSON
+  customization: JSON
+  "Defaults to 0."
+  position: Int
+  "Defaults to true."
+  isActive: Boolean
+}
+
+"""
+Omitted fields are left unchanged. Sending an empty JSON object `{}` for
+properties, settings, or customization replaces the previous value.
+"""
+input UpdateWorkspaceInput {
+  name: String
+  properties: JSON
+  settings: JSON
+  customization: JSON
+  position: Int
+  isActive: Boolean
+}
+
+extend type Query {
+  """
+  Lists workspaces ordered by position, then newest first. `limit` defaults
+  to 20 and may be at most 100.
+  """
+  workspaces(filter: WorkspaceFilter, limit: Int = 20, offset: Int = 0): WorkspacePage! @hasPermission(permission: "workspaces.read")
+  "Returns null when the workspace does not exist."
+  workspace(id: ID!): Workspace @hasPermission(permission: "workspaces.read")
+}
+
+extend type Mutation {
+  """
+  Creates a workspace for the given customer. Fails with NOT_FOUND if the
+  customer does not exist.
+  """
+  createWorkspace(input: CreateWorkspaceInput!): Workspace! @hasPermission(permission: "workspaces.create")
+  "Updates a workspace."
+  updateWorkspace(id: ID!, input: UpdateWorkspaceInput!): Workspace! @hasPermission(permission: "workspaces.update")
+  "Soft-deletes a workspace."
+  deleteWorkspace(id: ID!): Boolean! @hasPermission(permission: "workspaces.delete")
+}

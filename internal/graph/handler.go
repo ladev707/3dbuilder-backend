@@ -10,8 +10,9 @@
 //	                      safety limits
 //
 // The handler is mounted in internal/api/v1/routes.go behind the Authenticate
-// and RequireGate(user) middleware, so every request reaching it already has
-// a valid back-office access token.
+// middleware, so every request reaching it already has a valid access token
+// from either gate. The @hasPermission directive decides, per field, which
+// gate and permission are required.
 package graph
 
 import (
@@ -93,12 +94,17 @@ func NewHandler(resolvers *resolver.Resolver, options Options) http.Handler {
 // @hasPermission. next runs the real resolver, so returning an error without
 // calling next blocks the field. It is the per-field equivalent of the
 // RequirePermission Gin middleware used by the REST routes.
-func hasPermission(ctx context.Context, _ any, next graphql.Resolver, permission string) (any, error) {
+func hasPermission(ctx context.Context, _ any, next graphql.Resolver, permission string, gate string) (any, error) {
 	// The Authenticate middleware stored the JWT claims in the request
 	// context; see authmiddleware.ContextWithClaims.
 	claims, ok := authmiddleware.ClaimsFromRequestContext(ctx)
 	if !ok {
 		return nil, apperr.New(apperr.Unauthenticated, "authentication required")
+	}
+	// The endpoint accepts both gates, and each gate has its own permission
+	// namespace, so a customer token must never satisfy a back-office field.
+	if string(claims.Gate) != gate {
+		return nil, apperr.New(apperr.Forbidden, "this authentication gate cannot access the field")
 	}
 	// Permissions are copied into the access token at login, so this check
 	// needs no database query.

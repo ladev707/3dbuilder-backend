@@ -8,10 +8,12 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
-// uniqueViolationCode is the SQLSTATE Postgres returns when an INSERT or
-// UPDATE breaks a UNIQUE constraint or unique index.
+// Postgres SQLSTATE codes used by the helpers below.
 // Full list: https://www.postgresql.org/docs/current/errcodes-appendix.html
-const uniqueViolationCode = "23505"
+const (
+	uniqueViolationCode     = "23505"
+	foreignKeyViolationCode = "23503"
+)
 
 // IsUniqueViolation reports whether err was caused by a unique constraint.
 //
@@ -22,6 +24,13 @@ func IsUniqueViolation(err error) bool {
 	var pgErr *pgconn.PgError
 	// errors.As looks through wrapped errors for a *pgconn.PgError.
 	return errors.As(err, &pgErr) && pgErr.Code == uniqueViolationCode
+}
+
+// IsForeignKeyViolation reports whether err was caused by a missing related
+// row (for example inserting a workspace whose user_id does not exist).
+func IsForeignKeyViolation(err error) bool {
+	var pgErr *pgconn.PgError
+	return errors.As(err, &pgErr) && pgErr.Code == foreignKeyViolationCode
 }
 
 // likeEscaper escapes the characters that have special meaning in LIKE/ILIKE

@@ -19,6 +19,8 @@ import (
 	customerservice "github.com/ladev707/3dbuilder-backend/internal/modules/customer/service"
 	userrepository "github.com/ladev707/3dbuilder-backend/internal/modules/user/repository"
 	userservice "github.com/ladev707/3dbuilder-backend/internal/modules/user/service"
+	workspacerepository "github.com/ladev707/3dbuilder-backend/internal/modules/workspace/repository"
+	workspaceservice "github.com/ladev707/3dbuilder-backend/internal/modules/workspace/service"
 )
 
 type Application struct {
@@ -59,8 +61,9 @@ func (app *Application) SetupRoutes() *gin.Engine {
 	// here touches the database yet, which is why routes_test.go can build
 	// the router with a nil pool.
 	graphQLHandler := graph.NewHandler(&resolver.Resolver{
-		UserService:     userservice.New(userrepository.New(app.db)),
-		CustomerService: customerservice.New(customerrepository.New(app.db)),
+		UserService:      userservice.New(userrepository.New(app.db)),
+		CustomerService:  customerservice.New(customerrepository.New(app.db)),
+		WorkspaceService: workspaceservice.New(workspacerepository.New(app.db)),
 	}, graph.Options{Introspection: !app.Config.IsProduction()})
 
 	v1Group := router.Group("/api/v1")

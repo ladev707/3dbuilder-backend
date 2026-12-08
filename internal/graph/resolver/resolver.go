@@ -21,14 +21,17 @@ import (
 	authmiddleware "github.com/ladev707/3dbuilder-backend/internal/modules/auth/middleware"
 	customerservice "github.com/ladev707/3dbuilder-backend/internal/modules/customer/service"
 	userservice "github.com/ladev707/3dbuilder-backend/internal/modules/user/service"
+	workspaceservice "github.com/ladev707/3dbuilder-backend/internal/modules/workspace/service"
 )
 
 // Resolver is the root resolver and holds the dependencies every resolver
-// method can use (r.UserService, r.CustomerService). It is created once in
-// internal/api/app.go. To expose a new module, add its service here.
+// method can use (r.UserService, r.CustomerService, r.WorkspaceService).
+// It is created once in internal/api/app.go. To expose a new module, add
+// its service here.
 type Resolver struct {
-	UserService     *userservice.Service
-	CustomerService *customerservice.Service
+	UserService      *userservice.Service
+	CustomerService  *customerservice.Service
+	WorkspaceService *workspaceservice.Service
 }
 
 // isCurrentPrincipal reports whether id belongs to the caller. The JWT
@@ -36,6 +39,20 @@ type Resolver struct {
 func isCurrentPrincipal(ctx context.Context, id uuid.UUID) bool {
 	claims, ok := authmiddleware.ClaimsFromRequestContext(ctx)
 	return ok && claims.Subject == id.String()
+}
+
+// currentPrincipalID returns the caller's ID from the JWT "subject" claim.
+// Storefront resolvers use it as the owner of every row they touch.
+func currentPrincipalID(ctx context.Context) (uuid.UUID, error) {
+	claims, ok := authmiddleware.ClaimsFromRequestContext(ctx)
+	if !ok {
+		return uuid.Nil, apperr.New(apperr.Unauthenticated, "authentication required")
+	}
+	id, err := uuid.Parse(claims.Subject)
+	if err != nil {
+		return uuid.Nil, apperr.New(apperr.Unauthenticated, "authentication required")
+	}
+	return id, nil
 }
 
 // isNotFound reports whether a service returned an apperr NotFound error.

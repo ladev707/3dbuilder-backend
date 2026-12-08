@@ -21,7 +21,7 @@ Status labels used below:
 | User CRUD | Complete | GraphQL only. `createUser` assigns the `member` role, which has no permissions |
 | Customer CRUD | Complete | GraphQL only, for back-office users. Create assigns the `customer` role |
 | GraphQL platform | Complete | Playground, `@hasPermission`, error codes, complexity limit. `me` is implemented. Login is REST only |
-| Customer self-service | Partial | Login and `GET /auth/customer/me` work. `profile.update` is seeded and unused |
+| Customer self-service | Partial | Login, `GET /auth/customer/me`, and GraphQL `viewer` plus own-workspace CRUD work. `profile.update` is seeded and unused |
 | Background worker | Not started | `cmd/worker` prints `Worker starts` and exits |
 | 3D builder features | Partial | Editor/canvas/tools schema in migrations `00006`–`00008` only. No module, route, GraphQL type, or permission yet |
 | Tests | Partial | Route listing and a password-hash smoke test. No service, repository, or HTTP tests |
@@ -44,7 +44,7 @@ Layout: `cmd/` is process entrypoints, `internal/modules/<name>/{models,reposito
 1. Copy `.env.example` to `.env`. `DB_URL` is required. `AUTH_JWT_SECRET` must be at least 32 characters.
 2. `docker compose up -d` starts Postgres 18 on port 5432. Database name, user, and password come from `DB_NAME`, `DB_USER`, `DB_PASSWORD`.
 3. `make migrate-up` applies `migrations/`.
-4. `go run ./cmd/bootstrap` creates the first account from `BOOTSTRAP_*`. Default gate is `user`, default role is `admin`. For a customer account set `BOOTSTRAP_GATE=customer` (default role `customer`).
+4. `go run ./cmd/bootstrap` creates the first back-office account from `BOOTSTRAP_*` (default gate `user`, role `admin`) and a customer (`customer@example.com`, username `customer`, role `customer`, same password) unless `BOOTSTRAP_GATE=customer`. `BOOTSTRAP_CUSTOMER_*` overrides the customer. An email that already exists on that gate is skipped.
 5. `go run ./cmd/api` listens on `APP_PORT` (default `8080`).
 6. `make routes` lists registered routes without a database.
 
@@ -63,7 +63,7 @@ Every account is either a **user** (back office, table `users`) or a **customer*
 | Refresh | `POST /api/v1/auth/user/refresh` | `POST /api/v1/auth/customer/refresh` |
 | Logout | `POST /api/v1/auth/user/logout` (access token required) | same under `/auth/customer` |
 | Current account | `GET /api/v1/auth/user/me` | `GET /api/v1/auth/customer/me` (needs `profile.read`) |
-| GraphQL | Allowed | Rejected with 403 |
+| GraphQL | Back-office fields | Storefront fields only (`storefront.graphqls`) |
 
 Login returns `{ tokens, principal }`. `tokens` has `access_token`, `refresh_token`, `token_type` (`Bearer`), `expires_in`, `expires_at`. Send `Authorization: Bearer <access_token>` on protected routes.
 
@@ -93,6 +93,10 @@ Customer gate:
 | --- | --- | --- |
 | `profile.read` | yes | `GET /api/v1/auth/customer/me` |
 | `profile.update` | yes | nothing yet |
+| `workspaces.own.read` | yes | GraphQL `myWorkspaces`, `myWorkspace` |
+| `workspaces.own.create` | yes | GraphQL `createMyWorkspace` |
+| `workspaces.own.update` | yes | GraphQL `updateMyWorkspace` |
+| `workspaces.own.delete` | yes | GraphQL `deleteMyWorkspace` |
 
 The `member` user role is inserted with **no** permissions. Only `admin` (user gate) and `customer` (customer gate) receive the seeded grants.
 
@@ -127,11 +131,19 @@ All of these require a **user** access token with `roles.manage`. `:gate` is `us
 
 Assigning a role or permission from the wrong gate returns 400. There is no endpoint to create or delete permissions; those come from migrations.
 
-### GraphQL (user gate only)
+### GraphQL (both gates)
 
-`POST` and `GET /api/v1/graphql`. Playground (non-production): `GET /api/v1/graphql/playground`. The playground page is public; queries still need a user access token (set it in the Playground headers).
+`POST` and `GET /api/v1/graphql`. Playground (non-production): `GET /api/v1/graphql/playground`. The playground page is public; queries still need an access token (set it in the Playground headers).
 
-Implemented operations, each guarded by `@hasPermission`:
+The route accepts tokens from either gate. `@hasPermission(permission, gate)` checks both the token's gate (default `"user"`) and the permission, because permission names are only unique within a gate. A token from the wrong gate gets `FORBIDDEN` on that field.
+
+Storefront operations (`storefront.graphqls`, customer gate), always scoped to the caller:
+
+- `viewer` — the signed-in customer. Requires `profile.read`.
+- `myWorkspaces(search, limit, offset)`, `myWorkspace(id)` — active workspaces owned by the caller.
+- `createMyWorkspace`, `updateMyWorkspace`, `deleteMyWorkspace` — the owner comes from the token. Another customer's workspace returns `NOT_FOUND`.
+
+Back-office operations (user gate):
 
 - `users(filter, limit, offset)`, `user(id)`, `me` — list is newest first, default limit 20, max 100. Search matches username or email, case-insensitive. Missing `user` returns null. `me` loads the signed-in user and requires `users.read`.
 - `createUser`, `updateUser`, `deleteUser` — `createUser` assigns the `member` role. Partial updates; password change or deactivation revokes that user's sessions. You cannot deactivate or delete your own account. Delete is a soft delete.

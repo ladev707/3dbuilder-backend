@@ -1,0 +1,43 @@
+# Self-service operations for storefront customers.
+#
+# Every field here requires a customer-gate access token and only ever reads
+# or changes rows owned by the caller (the token's subject). Workspaces owned
+# by another customer behave as if they do not exist.
+
+input CreateMyWorkspaceInput {
+  "Defaults to \"Personal Workspace\". At most 255 characters."
+  name: String
+  properties: JSON
+  settings: JSON
+  customization: JSON
+  "Defaults to 0."
+  position: Int
+}
+
+extend type Query {
+  "The signed-in storefront customer."
+  viewer: Customer! @hasPermission(permission: "profile.read", gate: "customer")
+  """
+  The caller's active workspaces, ordered by position, then newest first.
+  `search` matches the name, case-insensitively. `limit` defaults to 20 and
+  may be at most 100.
+  """
+  myWorkspaces(search: String, limit: Int = 20, offset: Int = 0): WorkspacePage! @hasPermission(permission: "workspaces.own.read", gate: "customer")
+  "Returns null when the workspace does not exist or belongs to someone else."
+  myWorkspace(id: ID!): Workspace @hasPermission(permission: "workspaces.own.read", gate: "customer")
+}
+
+extend type Mutation {
+  "Creates a workspace owned by the caller."
+  createMyWorkspace(input: CreateMyWorkspaceInput!): Workspace! @hasPermission(permission: "workspaces.own.create", gate: "customer")
+  """
+  Updates one of the caller's workspaces. Fails with NOT_FOUND if the
+  workspace belongs to someone else.
+  """
+  updateMyWorkspace(id: ID!, input: UpdateWorkspaceInput!): Workspace! @hasPermission(permission: "workspaces.own.update", gate: "customer")
+  """
+  Soft-deletes one of the caller's workspaces. Fails with NOT_FOUND if the
+  workspace belongs to someone else.
+  """
+  deleteMyWorkspace(id: ID!): Boolean! @hasPermission(permission: "workspaces.own.delete", gate: "customer")
+}

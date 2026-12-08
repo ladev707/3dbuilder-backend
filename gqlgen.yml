@@ -35,6 +35,7 @@ resolver:
 autobind:
   - github.com/ladev707/3dbuilder-backend/internal/modules/user/models
   - github.com/ladev707/3dbuilder-backend/internal/modules/customer/models
+  - github.com/ladev707/3dbuilder-backend/internal/modules/workspace/models
 
 # Explicit mappings from GraphQL scalars to Go types.
 models:
@@ -43,3 +44,6 @@ models:
   ID:
     model:
       - github.com/99designs/gqlgen/graphql.UUID
+  JSON:
+    model:
+      - github.com/99designs/gqlgen/graphql.Map
